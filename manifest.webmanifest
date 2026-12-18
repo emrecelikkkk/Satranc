@@ -1,0 +1,9 @@
+{
+  "name": "CHESS EVOLUTION",
+  "short_name": "Chess Evo",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "icons": []
+}

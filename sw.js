@@ -1,0 +1,5 @@
+const CACHE="chess-evolution-v4";
+const CORE=["./","./index.html","./style.css?v=4","./app.js?v=4","./manifest.webmanifest"];
+self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith("chess-evolution-")&&k!==CACHE).map(k=>caches.delete(k)));await self.clients.claim()})()));
+self.addEventListener("fetch",event=>{if(event.request.method!=="GET")return;event.respondWith((async()=>{const cached=await caches.match(event.request);if(cached)return cached;try{const response=await fetch(event.request);if(response.ok){const url=new URL(event.request.url);if(url.origin===location.origin||url.hostname==="cdn.jsdelivr.net"){const cache=await caches.open(CACHE);cache.put(event.request,response.clone()).catch(()=>{})}}return response}catch(error){return caches.match("./index.html")}})())});
