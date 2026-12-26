@@ -1,21 +1,22 @@
-# CHESS EVOLUTION — güncellenmiş PWA
+# CHESS EVOLUTION
 
-## Bu sürümde
-- Mevcut ceviz-krem tahta ve koyu-altın görünüm korunmuştur.
-- Bilgisayara karşı oyun ve aynı cihazda iki kişilik oyun.
-- Beyaz/siyah tarafını seçme.
-- 1+0, 3+0, 5+0, 10+0 ve 15+0 süre seçenekleri.
-- Hamle geri alma, tahta çevirme, terfi seçimi ve cihazda saklanan yerel seviye puanı.
-- Stockfish 19 Lite Single dosyaları eklendiğinde güçlü motor desteği.
+Mevcut ceviz-krem satranç kimliği korunarak güncellenmiş PWA.
 
-## Stockfish kurulumu
-Bu ZIP'e Stockfish motor ikilisi dahil değildir. `engine` klasörü oluşturup `stockfish-19-lite-single.js` ve `stockfish-19-lite-single.wasm` dosyalarını ekleyin. İkisi aynı klasörde olmalıdır. Motor yoksa uygulama dahili basit rakiple çalışır.
+## Çalışan bölümler
+- Bilgisayara karşı oyun ve aynı cihazda iki kişilik oyun
+- Süre kontrolleri, hamle geri alma ve tahta çevirme
+- Yasal hamlelerle kontrol edilen taktik alıştırmaları
+- İlerleme durumu saklanan kısa eğitim dersleri
+- Tahtaya uygulanabilen açılış örnekleri
+- Tamamlanan maçlardan temel analiz özeti
+- Tarayıcıda saklanan oyun geçmişi ve PGN dışa aktarma
+- Yerel profil istatistikleri ve tahta görünüm tercihleri
 
-## Gerçek çevrimiçi oyun hakkında
-Çevrimiçi oyuncu eşleştirme bu pakette aktif değildir. Gerçek zamanlı çevrimiçi oyun için güvenilir bir signaling/matchmaking servisi, oda yönetimi ve bağlantı kopması yönetimi gerekir. Arayüz bunu açıkça belirtir; çevrimiçi oynanıyormuş gibi sahte özellik sunmaz.
+## Çalıştırma
+Dosyaları aynı klasörde tutun ve bir yerel web sunucusu üzerinden `index.html` dosyasını açın. Uygulama chess.js modülünü jsDelivr üzerinden yükler; bu nedenle oyun kuralları ve bilgisayar rakibinin ilk yüklemesi için internet gerekir.
 
-## Yayınlama
-Dosyaları GitHub Pages deposunun kök dizinine yükleyin. `Settings > Pages > Deploy from a branch` üzerinden `main` ve `/ (root)` seçin. İlk açılışta internet gerekir; sonrasında önbelleklenen kaynaklar çevrimdışı açılabilir.
-
-## Lisans
-Stockfish GPL-3.0 lisanslıdır. Dağıtımda lisans koşullarına uyun.
+## Sınırlar
+- Çevrimiçi eşleştirme ve hesap senkronizasyonu için sunucu/backend henüz ekli değil.
+- Stockfish dosyaları pakette yoksa dahili minimax rakip kullanılır.
+- Analiz bölümü motor destekli derin analiz değil; maç özeti, taş alma ve şah sayımıdır.
+- Profil, puan ve geçmiş yalnızca mevcut tarayıcıda saklanır.

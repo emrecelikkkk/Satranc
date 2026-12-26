@@ -5,7 +5,10 @@ const glyphs = {w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q
 let mode="computer", humanColor="w", selected=null, legal=[], flipped=false, busy=false;
 let engine=null, engineReady=false, watchdog=null, lastMove=null, gameStarted=false, gameOver=false;
 let depth=+(localStorage.getItem("ce-depth")||12), rating=+(localStorage.getItem("ce-rating")||800);
-let baseSeconds=600, clocks={w:600,b:600}, activeClock=null, clockTimer=null, historyView=null;
+let baseSeconds=600, clocks={w:600,b:600}, activeClock=null, clockTimer=null, historyView=null, savedThisGame=false;
+const readStore=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
+let profile=readStore("ce-profile",{played:0,wins:0,draws:0,losses:0});
+let savedGames=readStore("ce-games",[]);
 $("elo").textContent=rating; $("difficulty").value=String(depth);
 function fmt(s){s=Math.max(0,Math.ceil(s));return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}
 function paintClocks(){
@@ -20,7 +23,7 @@ function startClock(color){
  activeClock=color;paintClocks();
  clockTimer=setInterval(()=>{
   clocks[color]--;paintClocks();
-  if(clocks[color]<=0){stopClock();gameOver=true;busy=false;$("status").textContent=(color==="w"?"Beyaz":"Siyah")+" süreyi bitirdi. "+(color==="w"?"Siyah":"Beyaz")+" kazandı."; $("levelText").textContent="Süre bitti."; }
+  if(clocks[color]<=0){stopClock();gameOver=true;busy=false;const winner=color==="w"?"Siyah":"Beyaz";$ ("status").textContent=(color==="w"?"Beyaz":"Siyah")+" süreyi bitirdi. "+winner+" kazandı.";$("levelText").textContent="Süre bitti.";saveTimedGame(color)}
  },1000);
 }
 function currentPlayerLabel(color){return mode==="local"?(color==="w"?"BEYAZ":"SİYAH"):(color===humanColor?"SEN": "BİLGİSAYAR")}
@@ -51,13 +54,23 @@ function render(){
 function maybeStartClock(){if(!gameStarted){gameStarted=true;startClock(chess.turn())}}
 function endGame(){
  if(gameOver)return;gameOver=true;stopClock();
- const result=chess.isCheckmate()?(chess.turn()===humanColor?"loss":"win"):"draw";
+ const result=chess.isCheckmate()?(chess.turn()===(mode==="local"?"w":humanColor)?"loss":"win"):"draw";
  if(mode==="computer"){
   rating=Math.max(400,Math.min(2600,rating+(result==="win"?18:result==="loss"?-12:2)));
   localStorage.setItem("ce-rating",rating);$("elo").textContent=rating;
   $("levelText").textContent=result==="win"?"Kazandın · seviye puanın arttı.":result==="loss"?"Kaybettin · sonraki maç için tekrar dene.":"Beraberlik · seviye puanın güncellendi.";
  }
  $("status").textContent=result==="win"?"ŞAH MAT · Kazandın!":result==="loss"?"ŞAH MAT · Bu oyunu rakip kazandı.":"Oyun berabere bitti.";
+ saveCompletedGame(result);
+}
+function saveTimedGame(loser){if(savedThisGame)return;savedThisGame=true;const result=mode==="local"?(loser==="w"?"loss":"win"):(loser===humanColor?"loss":"win");if(mode==="computer"){rating=Math.max(400,rating+(result==="win"?18:-12));localStorage.setItem("ce-rating",rating);$("elo").textContent=rating}profile.played++;if(result==="win")profile.wins++;else profile.losses++;localStorage.setItem("ce-profile",JSON.stringify(profile));const record={date:new Date().toLocaleString("tr-TR"),mode,opponent:mode==="local"?"Yerel 2 oyuncu":"Bilgisayar",result,moves:chess.history(),pgn:chess.pgn(),rating};savedGames.unshift(record);savedGames=savedGames.slice(0,30);localStorage.setItem("ce-games",JSON.stringify(savedGames));renderSavedGames();renderProfile();renderAnalysis(record)}
+function saveCompletedGame(result){
+ if(savedThisGame)return;savedThisGame=true;
+ profile.played++;if(result==="win")profile.wins++;else if(result==="draw")profile.draws++;else profile.losses++;
+ localStorage.setItem("ce-profile",JSON.stringify(profile));
+ const record={date:new Date().toLocaleString("tr-TR"),mode,opponent:mode==="local"?"Yerel 2 oyuncu":"Bilgisayar",result,moves:chess.history(),pgn:chess.pgn(),rating};
+ savedGames.unshift(record);savedGames=savedGames.slice(0,30);localStorage.setItem("ce-games",JSON.stringify(savedGames));
+ renderSavedGames();renderProfile();renderAnalysis(record);
 }
 function tap(sq){
  if(busy||gameOver||chess.isGameOver())return;
@@ -122,7 +135,7 @@ function startEngine(){
  }catch(e){$("engineState").textContent="DAHİLİ MOTOR"}
 }
 function resetGame(){
- clearWatchdog();stopClock();chess.reset();selected=null;legal=[];lastMove=null;busy=false;gameStarted=false;gameOver=false;
+ clearWatchdog();stopClock();chess.reset();selected=null;legal=[];lastMove=null;busy=false;gameStarted=false;gameOver=false;savedThisGame=false;
  clocks={w:baseSeconds,b:baseSeconds};paintClocks();
  if(mode==="computer"){humanColor=$("color").value;$("opponentName").textContent=engineReady?"STOCKFISH":"BİLGİSAYAR";$("playerName").textContent="SEN · "+(humanColor==="w"?"BEYAZ":"SİYAH");flipped=humanColor==="b";}
  else{$("opponentName").textContent="OYUNCU 2";$("playerName").textContent="OYUNCU 1";flipped=false}
@@ -140,5 +153,37 @@ $("flip").onclick=()=>{flipped=!flipped;render()};
 $("difficulty").onchange=e=>{depth=+e.target.value;localStorage.setItem("ce-depth",depth);$("levelText").textContent="Rakip zorluğu güncellendi."};
 $("timeControl").onchange=e=>{baseSeconds=+e.target.value;$("clockCaption").textContent=$("timeControl").selectedOptions[0].textContent.toUpperCase();resetGame()};
 $("color").onchange=resetGame;
+// Training: each exercise is checked against legal chess moves, not free-form text.
+const puzzles=[
+ {fen:"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",answer:"e4",prompt:"Beyazsın. Merkezde alan kazanmak için hangi piyon hamlesi güçlü bir başlangıçtır?",why:"e4 hamlesi merkezde alan kazanır ve fil ile vezirin gelişimini açar."},
+ {fen:"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",answer:"Nf3",prompt:"Siyah e5 oynadı. Atını geliştirirken e5 piyonuna baskı kuran hamleyi bul.",why:"Af3 hem gelişim sağlar hem de e5 piyonuna saldırır."},
+ {fen:"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 3",answer:"O-O",prompt:"Taşların gelişti. Şahını güvene alıp kaleyi oyuna sokan hamleyi bul.",why:"Kısa rok şahı güvene alır ve kaleyi merkeze yaklaştırır."}
+];
+let puzzleIndex=0;
+function showPuzzle(){const p=puzzles[puzzleIndex];$("puzzlePrompt").textContent=p.prompt;$("puzzleAnswer").value="";$("puzzleFeedback").textContent=`Alıştırma ${puzzleIndex+1}/${puzzles.length} · Hamleni yazıp kontrol et.`}
+$("checkPuzzle").onclick=()=>{const p=puzzles[puzzleIndex];try{const test=new Chess(p.fen);const move=test.move($("puzzleAnswer").value.trim());if(move&&move.san===p.answer){$("puzzleFeedback").textContent="Doğru! "+p.why;$("puzzleFeedback").classList.add("good")}else throw Error("wrong")}catch{$("puzzleFeedback").textContent="Henüz değil. Yasal hamle notasyonunu kontrol et ve tekrar dene.";$("puzzleFeedback").classList.remove("good")}};
+$("nextPuzzle").onclick=()=>{puzzleIndex=(puzzleIndex+1)%puzzles.length;showPuzzle()};showPuzzle();
+// Bite-sized lessons with independent progress.
+const lessons=[
+ ["Merkezi kontrol et","Merkezdeki e4, d4, e5 ve d5 kareleri taşlarının hareket alanını artırır. Piyonlarla merkezi kontrol etmek açılışta güçlü bir fikirdir."],
+ ["Taşlarını geliştir","At ve fillerini erken oyuna sok. Aynı taşı gereksiz yere tekrar tekrar oynatmak yerine yeni taşları geliştir."],
+ ["Şahını güvene al","Genellikle erken rok atmak şahını güvene alır ve kalelerinin bağlantı kurmasına yardımcı olur."]
+];let lessonIndex=0,lessonDone=readStore("ce-lessons",[]);
+function showLesson(){const l=lessons[lessonIndex];$("lessonTitle").textContent=l[0];$("lessonText").textContent=l[1];$("lessonStep").textContent=`Ders ${lessonIndex+1} / ${lessons.length}`;$("lessonProgress").textContent=`${lessonDone.length} / ${lessons.length} tamamlandı`;$("lessonNext").textContent=lessonIndex===lessons.length-1?"Dersi tamamla":"Sonraki ders"}
+$("lessonPrev").onclick=()=>{lessonIndex=Math.max(0,lessonIndex-1);showLesson()};$("lessonNext").onclick=()=>{if(!lessonDone.includes(lessonIndex)){lessonDone.push(lessonIndex);localStorage.setItem("ce-lessons",JSON.stringify(lessonDone))}if(lessonIndex<lessons.length-1)lessonIndex++;else lessonIndex=0;showLesson()};showLesson();
+// Opening explorer: play a legal move sequence on the main board.
+const openings={italian:{desc:"1. e4 e5 2. Af3 Ac6 3. Fc4 · hızlı gelişim ve merkez mücadelesi.",moves:["e4","e5","Nf3","Nc6","Bc4"]},sicilian:{desc:"1. e4 c5 · Siyah, merkezde asimetrik karşı oyun arar.",moves:["e4","c5"]},queens:{desc:"1. d4 d5 2. c4 · Beyaz merkezde alan ve baskı hedefler.",moves:["d4","d5","c4"]}};
+$("openingSelect").onchange=()=>$("openingDescription").textContent=openings[$("openingSelect").value].desc;
+$("tryOpening").onclick=()=>{resetToPosition();const line=openings[$("openingSelect").value];for(const san of line.moves)chess.move(san);lastMove=null;render();$("openingFeedback").textContent="Açılış hamleleri tahtaya uygulandı. Şimdi konumu inceleyebilirsin."};
+$("resetOpening").onclick=()=>{resetToPosition();$("openingFeedback").textContent="Başlangıç konumuna dönüldü."};
+function resetToPosition(){clearWatchdog();stopClock();chess.reset();selected=null;legal=[];lastMove=null;busy=false;gameStarted=false;gameOver=false;savedThisGame=true;clocks={w:baseSeconds,b:baseSeconds};paintClocks()}
+// Persistent match history and simple post-game report.
+function renderSavedGames(){ $("savedCount").textContent=`${savedGames.length} kayıt`;const host=$("savedGameList");host.innerHTML="";if(!savedGames.length){host.textContent="Henüz kayıtlı maç yok. İlk maçını tamamladığında burada görünecek.";return}savedGames.forEach((g,i)=>{const row=document.createElement("div");row.className="saved-row";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=`${g.result==="win"?"Galibiyet":g.result==="draw"?"Beraberlik":"Mağlubiyet"} · ${g.opponent}`;const small=document.createElement("small");small.textContent=`${g.date} · ${Math.ceil(g.moves.length/2)} hamle`;info.append(strong,small);const btn=document.createElement("button");btn.textContent="PGN";btn.onclick=()=>{const blob=new Blob([g.pgn||g.moves.join(" ")],{type:"text/plain"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`chess-evolution-mac-${i+1}.pgn`;a.click();URL.revokeObjectURL(url)};row.append(info,btn);host.append(row)})}
+function renderProfile(){$("profileRating").textContent=rating;$ ("profilePlayed").textContent=profile.played;$ ("profileWins").textContent=profile.wins;$ ("profileDraws").textContent=profile.draws}
+function renderAnalysis(g=savedGames[0]){if(!g){$("analysisSummary").textContent="Henüz tamamlanmış bir maç yok. Maç bittiğinde burada özetini görebilirsin.";return}const moves=g.moves||[];let captures=0,checks=0;try{const replay=new Chess();for(const san of moves){const m=replay.move(san);if(m.captured)captures++;if(replay.isCheck())checks++}}catch{}$("analysisSummary").textContent=`${g.date} tarihinde ${g.opponent} ile oynadığın maç: ${g.result==="win"?"galibiyet":g.result==="draw"?"beraberlik":"mağlubiyet"}. Hamle notasyonu kaydedildi; PGN dosyasını Geçmiş bölümünden indirebilirsin.`;$("analysisMoves").textContent=moves.length;$("analysisCaptures").textContent=captures;$("analysisChecks").textContent=checks}
+$("refreshAnalysis").onclick=()=>renderAnalysis();renderSavedGames();renderProfile();renderAnalysis();
+// Local appearance preferences.
+const prefs=readStore("ce-prefs",{style:"classic",coords:true});$("boardStyle").value=prefs.style;$("coordsToggle").checked=prefs.coords;
+$("savePreferences").onclick=()=>{const p={style:$("boardStyle").value,coords:$("coordsToggle").checked};localStorage.setItem("ce-prefs",JSON.stringify(p));document.body.dataset.boardStyle=p.style;document.body.classList.toggle("hide-coords",!p.coords);$("preferencesFeedback").textContent="Ayarların uygulandı ve kaydedildi."};document.body.dataset.boardStyle=prefs.style;document.body.classList.toggle("hide-coords",!prefs.coords);
 $("clockCaption").textContent="RAPID · 10+0";paintClocks();render();startEngine();
 if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
